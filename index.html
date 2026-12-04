@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Explorador de Arquivos Local</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 20px; background: #f4f5f7; color: #1f2937; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 16px 24px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .btn-upload { background: #0696d7; color: white; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; display: inline-block; }
+    .btn-upload:hover { background: #007bb0; }
+    input[type="file"] { display: none; }
+    button.secondary { background: #e5e7eb; color: #374151; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; margin-right: 8px; }
+    button.secondary:hover { background: #d1d5db; }
+    #controls { margin: 20px 0 10px; display: none; align-items: center; justify-content: space-between; }
+    #breadcrumb { font-size: 14px; color: #4b5563; font-weight: 600; }
+    #filtro-ifc { font-size: 14px; cursor: pointer; }
+    ul { list-style: none; padding: 0; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; }
+    li { padding: 14px 20px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; }
+    li.pasta { cursor: pointer; }
+    li.pasta:hover { background: #f9fafb; }
+    li:last-child { border-bottom: none; }
+    .meta { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .badge { font-size: 12px; padding: 3px 8px; border-radius: 12px; background: #e0f2fe; color: #0369a1; font-weight: 600; }
+    .badge.ifc { background: #dcfce7; color: #15803d; }
+    .empty { padding: 24px; text-align: center; color: #6b7280; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h2 style="margin:0;">Arquivos da Pasta</h2>
+    <small id="status">Nenhuma pasta carregada</small>
+  </div>
+  <label class="btn-upload">
+    Selecionar Pasta
+    <input type="file" id="folder-input" webkitdirectory directory multiple>
+  </label>
+</header>
+
+<div id="controls">
+  <div>
+    <button id="btn-voltar" class="secondary">⬅ Voltar</button>
+    <span id="breadcrumb"></span>
+  </div>
+  <label id="filtro-ifc">
+    <input type="checkbox" id="chk-somente-ifc"> Mostrar apenas .IFC
+  </label>
+</div>
+
+<ul id="lista-itens">
+  <li class="empty">Clique em "Selecionar Pasta" acima e escolha qualquer pasta do seu computador.</li>
+</ul>
+
+<script>
+  let arvoreArquivos = {};
+  let caminhoAtual = [];
+
+  // Lê todos os arquivos da pasta selecionada e monta a estrutura de subpastas
+  document.getElementById("folder-input").addEventListener("change", function(event) {
+    const files = Array.from(event.target.files);
+    if (files.length === 0) return;
+
+    arvoreArquivos = { pastas: {}, arquivos: [] };
+    const pastaRaizNome = files[0].webkitRelativePath.split("/")[0];
+
+    files.forEach(file => {
+      const partes = file.webkitRelativePath.split("/");
+      // Remove o nome da pasta raiz do caminho relativo
+      partes.shift(); 
+
+      let nivel = arvoreArquivos;
+      for (let i = 0; i < partes.length - 1; i++) {
+        const nomePasta = partes[i];
+        if (!nivel.pastas[nomePasta]) {
+          nivel.pastas[nomePasta] = { pastas: {}, arquivos: [] };
+        }
+        nivel = nivel.pastas[nomePasta];
+      }
+      nivel.arquivos.push(file);
+    });
+
+    caminhoAtual = [pastaRaizNome];
+    document.getElementById("status").textContent = `${files.length} arquivo(s) encontrado(s)`;
+    document.getElementById("controls").style.display = "flex";
+    renderizar();
+  });
+
+  function obterNoAtual() {
+    let nivel = arvoreArquivos;
+    // Pula o índice 0 (que é o nome da pasta raiz)
+    for (let i = 1; i < caminhoAtual.length; i++) {
+      nivel = nivel.pastas[caminhoAtual[i]];
+    }
+    return nivel;
+  }
+
+  function renderizar() {
+    const no = obterNoAtual();
+    const somenteIFC = document.getElementById("chk-somente-ifc").checked;
+
+    document.getElementById("breadcrumb").textContent = caminhoAtual.join("  /  ");
+    document.getElementById("btn-voltar").style.display = caminhoAtual.length > 1 ? "inline-block" : "none";
+
+    const ul = document.getElementById("lista-itens");
+    ul.innerHTML = "";
+
+    const nomesPastas = Object.keys(no.pastas).sort((a, b) => a.localeCompare(b));
+    let arquivosFiltrados = no.arquivos.slice().sort((a, b) => a.name.localeCompare(b.name));
+
+    if (somenteIFC) {
+      arquivosFiltrados = arquivosFiltrados.filter(f => f.name.toLowerCase().endsWith(".ifc"));
+    }
+
+    if (nomesPastas.length === 0 && arquivosFiltrados.length === 0) {
+      ul.innerHTML = `<li class="empty">Nenhum arquivo encontrado neste nível.</li>`;
+      return;
+    }
+
+    // Lista pastas primeiro
+    nomesPastas.forEach(nomePasta => {
+      const li = document.createElement("li");
+      li.className = "pasta";
+      li.innerHTML = `<span>📁 ${nomePasta}</span><span class="badge">Pasta</span>`;
+      li.onclick = () => {
+        caminhoAtual.push(nomePasta);
+        renderizar();
+      };
+      ul.appendChild(li);
+    });
+
+    // Lista arquivos
+    arquivosFiltrados.forEach(file => {
+      const isIFC = file.name.toLowerCase().endsWith(".ifc");
+      const tamanhoMB = (file.size / (1024 * 1024)).toFixed(2) + " MB";
+      const dataMod = new Date(file.lastModified).toLocaleDateString("pt-BR");
+
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <div>
+          <div>📄 ${file.name}</div>
+          <div class="meta">${tamanhoMB} • Modificado em ${dataMod}</div>
+        </div>
+        <span class="badge ${isIFC ? 'ifc' : ''}">${isIFC ? 'IFC' : 'Arquivo'}</span>
+      `;
+      ul.appendChild(li);
+    });
+  }
+
+  document.getElementById("btn-voltar").onclick = () => {
+    if (caminhoAtual.length > 1) {
+      caminhoAtual.pop();
+      renderizar();
+    }
+  };
+
+  document.getElementById("chk-somente-ifc").onchange = renderizar;
+</script>
+</body>
+</html>
