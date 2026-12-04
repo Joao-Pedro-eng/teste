@@ -2,9 +2,9 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>Explorador de Arquivos Local</title>
+  <title>Explorador e Leitor de IFC</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 20px; background: #f4f5f7; color: #1f2937; }
+    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 30px auto; padding: 0 20px; background: #f4f5f7; color: #1f2937; }
     header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 16px 24px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
     .btn-upload { background: #0696d7; color: white; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; display: inline-block; }
     .btn-upload:hover { background: #007bb0; }
@@ -14,22 +14,42 @@
     #controls { margin: 20px 0 10px; display: none; align-items: center; justify-content: space-between; }
     #breadcrumb { font-size: 14px; color: #4b5563; font-weight: 600; }
     #filtro-ifc { font-size: 14px; cursor: pointer; }
-    ul { list-style: none; padding: 0; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; }
+    
+    .layout { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    .layout.com-detalhe { grid-template-columns: 1fr 1.4fr; }
+
+    ul { list-style: none; padding: 0; margin: 0; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; }
     li { padding: 14px 20px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; }
-    li.pasta { cursor: pointer; }
-    li.pasta:hover { background: #f9fafb; }
+    li.clicavel { cursor: pointer; }
+    li.clicavel:hover { background: #f0f9ff; }
+    li.selecionado { background: #e0f2fe; border-left: 4px solid #0696d7; }
     li:last-child { border-bottom: none; }
     .meta { font-size: 12px; color: #6b7280; margin-top: 2px; }
     .badge { font-size: 12px; padding: 3px 8px; border-radius: 12px; background: #e0f2fe; color: #0369a1; font-weight: 600; }
     .badge.ifc { background: #dcfce7; color: #15803d; }
     .empty { padding: 24px; text-align: center; color: #6b7280; }
+
+    /* Painel Leitor IFC */
+    #painel-ifc { display: none; background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .painel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 16px; }
+    .grid-meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; background: #f9fafb; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 16px; }
+    .grid-meta strong { display: block; color: #4b5563; font-size: 11px; text-transform: uppercase; }
+    .tags-classes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tag-classe { background: #f3f4f6; border: 1px solid #d1d5db; padding: 4px 10px; border-radius: 16px; font-size: 12px; cursor: pointer; }
+    .tag-classe:hover, .tag-classe.ativa { background: #0696d7; color: #fff; border-color: #0696d7; }
+    #busca-elemento { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; margin-bottom: 12px; font-size: 14px; }
+    .tabela-container { max-height: 400px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { background: #f9fafb; text-align: left; padding: 10px; border-bottom: 1px solid #e5e7eb; position: sticky; top: 0; }
+    td { padding: 8px 10px; border-bottom: 1px solid #f3f4f6; word-break: break-word; }
+    code { background: #f3f4f6; padding: 2px 5px; border-radius: 4px; font-size: 11px; color: #b91c1c; }
   </style>
 </head>
 <body>
 
 <header>
   <div>
-    <h2 style="margin:0;">Arquivos da Pasta</h2>
+    <h2 style="margin:0;">Explorador e Leitor de IFC</h2>
     <small id="status">Nenhuma pasta carregada</small>
   </div>
   <label class="btn-upload">
@@ -48,15 +68,46 @@
   </label>
 </div>
 
-<ul id="lista-itens">
-  <li class="empty">Clique em "Selecionar Pasta" acima e escolha qualquer pasta do seu computador.</li>
-</ul>
+<div class="layout" id="main-layout">
+  <ul id="lista-itens">
+    <li class="empty">Clique em "Selecionar Pasta" acima e escolha uma pasta com arquivos .IFC.</li>
+  </ul>
+
+  <div id="painel-ifc">
+    <div class="painel-header">
+      <h3 id="titulo-ifc" style="margin:0; font-size: 16px;">Lendo IFC...</h3>
+      <button class="secondary" id="btn-fechar-painel" style="margin:0;">Fechar</button>
+    </div>
+
+    <div class="grid-meta" id="meta-ifc"></div>
+
+    <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Classes Encontradas (clique para filtrar):</div>
+    <div class="tags-classes" id="classes-ifc"></div>
+
+    <input type="text" id="busca-elemento" placeholder="Filtrar por Nome, Classe ou GlobalId...">
+
+    <div class="tabela-container">
+      <table>
+        <thead>
+          <tr>
+            <th>GlobalId</th>
+            <th>Classe IFC</th>
+            <th>Nome / Descrição</th>
+          </tr>
+        </thead>
+        <tbody id="tabela-elementos"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
 
 <script>
   let arvoreArquivos = {};
   let caminhoAtual = [];
+  let elementosAtuais = [];
+  let classeFiltroAtiva = null;
 
-  // Lê todos os arquivos da pasta selecionada e monta a estrutura de subpastas
+  // 1. LEITURA DA PASTA LOCAL
   document.getElementById("folder-input").addEventListener("change", function(event) {
     const files = Array.from(event.target.files);
     if (files.length === 0) return;
@@ -66,8 +117,7 @@
 
     files.forEach(file => {
       const partes = file.webkitRelativePath.split("/");
-      // Remove o nome da pasta raiz do caminho relativo
-      partes.shift(); 
+      partes.shift();
 
       let nivel = arvoreArquivos;
       for (let i = 0; i < partes.length - 1; i++) {
@@ -81,14 +131,14 @@
     });
 
     caminhoAtual = [pastaRaizNome];
-    document.getElementById("status").textContent = `${files.length} arquivo(s) encontrado(s)`;
+    document.getElementById("status").textContent = `${files.length} arquivo(s) na pasta`;
     document.getElementById("controls").style.display = "flex";
+    fecharPainelIFC();
     renderizar();
   });
 
   function obterNoAtual() {
     let nivel = arvoreArquivos;
-    // Pula o índice 0 (que é o nome da pasta raiz)
     for (let i = 1; i < caminhoAtual.length; i++) {
       nivel = nivel.pastas[caminhoAtual[i]];
     }
@@ -117,10 +167,9 @@
       return;
     }
 
-    // Lista pastas primeiro
     nomesPastas.forEach(nomePasta => {
       const li = document.createElement("li");
-      li.className = "pasta";
+      li.className = "clicavel";
       li.innerHTML = `<span>📁 ${nomePasta}</span><span class="badge">Pasta</span>`;
       li.onclick = () => {
         caminhoAtual.push(nomePasta);
@@ -129,31 +178,167 @@
       ul.appendChild(li);
     });
 
-    // Lista arquivos
     arquivosFiltrados.forEach(file => {
       const isIFC = file.name.toLowerCase().endsWith(".ifc");
       const tamanhoMB = (file.size / (1024 * 1024)).toFixed(2) + " MB";
       const dataMod = new Date(file.lastModified).toLocaleDateString("pt-BR");
 
       const li = document.createElement("li");
+      if (isIFC) li.className = "clicavel";
       li.innerHTML = `
         <div>
           <div>📄 ${file.name}</div>
           <div class="meta">${tamanhoMB} • Modificado em ${dataMod}</div>
         </div>
-        <span class="badge ${isIFC ? 'ifc' : ''}">${isIFC ? 'IFC' : 'Arquivo'}</span>
+        <span class="badge ${isIFC ? 'ifc' : ''}">${isIFC ? 'Ler IFC' : 'Arquivo'}</span>
       `;
+      if (isIFC) {
+        li.onclick = () => {
+          document.querySelectorAll("#lista-itens li").forEach(el => el.classList.remove("selecionado"));
+          li.classList.add("selecionado");
+          lerArquivoIFC(file);
+        };
+      }
       ul.appendChild(li);
     });
   }
 
+  // 2. PARSER DO ESQUEMA IFC (STEP / SPF)
+  async function lerArquivoIFC(file) {
+    document.getElementById("main-layout").classList.add("com-detalhe");
+    document.getElementById("painel-ifc").style.display = "block";
+    document.getElementById("titulo-ifc").textContent = `Lendo ${file.name}...`;
+    document.getElementById("tabela-elementos").innerHTML = `<tr><td colspan="3">Processando linhas do arquivo IFC...</td></tr>`;
+
+    const texto = await file.text();
+
+    // Extrai metadados do HEADER
+    const schemaMatch = texto.match(/FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'/i);
+    const schema = schemaMatch ? schemaMatch[1] : "Desconhecido";
+
+    const nameMatch = texto.match(/FILE_NAME\s*\(\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*\(([^)]*)\)\s*,\s*\(([^)]*)\)\s*,\s*'([^']*)'\s*,\s*'([^']*)'/i);
+    const dataCriacao = nameMatch ? nameMatch[1] : "-";
+    const autor = nameMatch ? nameMatch[2].replace(/'/g, "") || "-" : "-";
+    const software = nameMatch ? nameMatch[5] : "-";
+
+    document.getElementById("titulo-ifc").textContent = file.name;
+    document.getElementById("meta-ifc").innerHTML = `
+      <div><strong>Esquema IFC</strong>${schema}</div>
+      <div><strong>Software Exportador</strong>${software}</div>
+      <div><strong>Data de Exportação</strong>${dataCriacao}</div>
+      <div><strong>Autor / Organização</strong>${autor}</div>
+    `;
+
+    // Extrai entidades físicas/espaciais que possuem GlobalId (22 caracteres entre aspas logo no 1º argumento)
+    // Ignora relações (IFCREL...), propriedades (IFCPROPERTY...) e geometrias puras
+    const regexEntidade = /^#\d+\s*=\s*(IFC[A-Z0-9_]+)\s*\(\s*'([0-9A-Za-z_$]{22})'\s*,\s*#?\d*\s*,\s*('[^']*'|\$)/gm;
+    
+    const ignorarPrefixos = ["IFCREL", "IFCPROPERTY", "IFCELEMENTQUANTITY", "IFCMATERIAL", "IFCTYPE", "IFCSTYLE"];
+    elementosAtuais = [];
+    const contagemClasses = {};
+
+    let match;
+    while ((match = regexEntidade.exec(texto)) !== null) {
+      const classe = match[1];
+      if (ignorarPrefixos.some(pref => classe.startsWith(pref))) continue;
+
+      const globalId = match[2];
+      let nomeBruto = match[3];
+      let nomeLimpo = nomeBruto === "$" ? "(Sem nome)" : decodificarTextoIFC(nomeBruto.slice(1, -1));
+
+      elementosAtuais.push({ globalId, classe, nome: nomeLimpo });
+      contagemClasses[classe] = (contagemClasses[classe] || 0) + 1;
+    }
+
+    // Renderiza tags de resumo das classes
+    classeFiltroAtiva = null;
+    const containerClasses = document.getElementById("classes-ifc");
+    containerClasses.innerHTML = "";
+
+    const classesOrdenadas = Object.entries(contagemClasses).sort((a, b) => b[1] - a[1]);
+    
+    const tagTodas = document.createElement("span");
+    tagTodas.className = "tag-classe ativa";
+    tagTodas.textContent = `Todas (${elementosAtuais.length})`;
+    tagTodas.onclick = () => selecionarFiltroClasse(null, tagTodas);
+    containerClasses.appendChild(tagTodas);
+
+    classesOrdenadas.forEach(([classe, qtd]) => {
+      const span = document.createElement("span");
+      span.className = "tag-classe";
+      span.textContent = `${classe} (${qtd})`;
+      span.onclick = () => selecionarFiltroClasse(classe, span);
+      containerClasses.appendChild(span);
+    });
+
+    document.getElementById("busca-elemento").value = "";
+    renderizarTabelaElementos();
+  }
+
+  // Decodifica caracteres especiais do padrão STEP (\X2\00E7\X0\ -> ç)
+  function decodificarTextoIFC(str) {
+    return str.replace(/\\X2\\([0-9A-Fa-f]+)\\X0\\/g, (_, hex) => {
+      let resultado = "";
+      for (let i = 0; i < hex.length; i += 4) {
+        resultado += String.fromCharCode(parseInt(hex.substr(i, 4), 16));
+      }
+      return resultado;
+    });
+  }
+
+  function selecionarFiltroClasse(classe, elementoTag) {
+    classeFiltroAtiva = classe;
+    document.querySelectorAll(".tag-classe").forEach(t => t.classList.remove("ativa"));
+    elementoTag.classList.add("ativa");
+    renderizarTabelaElementos();
+  }
+
+  function renderizarTabelaElementos() {
+    const termo = document.getElementById("busca-elemento").value.toLowerCase();
+    const tbody = document.getElementById("tabela-elementos");
+
+    const filtrados = elementosAtuais.filter(el => {
+      if (classeFiltroAtiva && el.classe !== classeFiltroAtiva) return false;
+      if (termo && !el.nome.toLowerCase().includes(termo) && !el.classe.toLowerCase().includes(termo) && !el.globalId.toLowerCase().includes(termo)) {
+        return false;
+      }
+      return true;
+    });
+
+    if (filtrados.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#6b7280;">Nenhum elemento encontrado.</td></tr>`;
+      return;
+    }
+
+    // Limita a exibição inicial a 500 linhas para manter a interface instantânea
+    const limite = filtrados.slice(0, 500);
+    tbody.innerHTML = limite.map(el => `
+      <tr>
+        <td><code>${el.globalId}</code></td>
+        <td><strong>${el.classe}</strong></td>
+        <td>${el.nome}</td>
+      </tr>
+    `).join("");
+
+    if (filtrados.length > 500) {
+      tbody.innerHTML += `<tr><td colspan="3" style="text-align:center; color:#6b7280; background:#f9fafb;">Exibindo 500 de ${filtrados.length} elementos. Use a busca ou os filtros acima para refinar.</td></tr>`;
+    }
+  }
+
+  function fecharPainelIFC() {
+    document.getElementById("main-layout").classList.remove("com-detalhe");
+    document.getElementById("painel-ifc").style.display = "none";
+    document.querySelectorAll("#lista-itens li").forEach(el => el.classList.remove("selecionado"));
+  }
+
+  document.getElementById("btn-fechar-painel").onclick = fecharPainelIFC;
+  document.getElementById("busca-elemento").oninput = renderizarTabelaElementos;
   document.getElementById("btn-voltar").onclick = () => {
     if (caminhoAtual.length > 1) {
       caminhoAtual.pop();
       renderizar();
     }
   };
-
   document.getElementById("chk-somente-ifc").onchange = renderizar;
 </script>
 </body>
